@@ -51,6 +51,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
   const engine = useRef<SceneEngine|null>(null);
   const night=lighting.night,lightsOn=lighting.lightsOn;
   const props = useRef({ buttonOnlyItems,ownerId,night,lightsOn,streetDraft,onStreetSave,onStreetDraftCancel,onStreetState,onMouseLock,navigationPaused,pageVisible,buildings, selected, lighting, onSelect, onPan, onProject, placementMode, onPlacement, lodEnabled, onStreetExit, pickingStreet, onStreetPick,onStreetEnter, decorationOwner, decorationDraft, decorationPointLocked, onDecorationPosition, onDecorationCancel }); props.current = { buttonOnlyItems,ownerId,night,lightsOn,streetDraft,onStreetSave,onStreetDraftCancel,onStreetState,onMouseLock,navigationPaused,pageVisible,buildings, selected, lighting, onSelect, onPan, onProject, placementMode, onPlacement, lodEnabled, onStreetExit, pickingStreet, onStreetPick,onStreetEnter, decorationOwner, decorationDraft, decorationPointLocked, onDecorationPosition, onDecorationCancel };
+  const lastRoof=useRef<string|null>(null);
   const previousLevels=useRef(new Map<string,number>());
   const [detail,setDetail]=useState<DetailLevel>(()=>detailForZoom(.83,lodEnabled));
   const detailRef=useRef(detail);detailRef.current=detail;
@@ -63,9 +64,9 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       const height=resident?buildingForm({...resident,level:b.level??resident.level}).topY:0;
       e.focus=new THREE.Vector3(position.x,height>12?height*.42:0,position.z);
       if(height>22){e.camera.zoom=Math.min(e.camera.zoom,.9);e.camera.updateProjectionMatrix();}
-      e.invalidate(1600);
+      e.invalidate();
     },
-    reset() { const e = engine.current; if (!e) return; e.focus = new THREE.Vector3(0,0,0); e.camera.position.set(38, 36, 46).multiplyScalar(4).add(e.controls.target); e.camera.zoom = .83; e.camera.updateProjectionMatrix(); e.invalidate(1600); },
+    reset() { const e = engine.current; if (!e) return; e.focus = new THREE.Vector3(0,0,0); e.camera.position.set(38, 36, 46).multiplyScalar(4).add(e.controls.target); e.camera.zoom = .83; e.camera.updateProjectionMatrix(); e.invalidate(); },
     takeItem(){return engine.current?.interactions.takeDraft()??null;},
     look(){const e=engine.current;if(e){e.walk.setPaused(props.current.navigationPaused||!props.current.pageVisible);e.walk.requestMouseLook();}},
     useItem(){void engine.current?.interactions.interact();},
@@ -136,7 +137,11 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
     sun.castShadow = true;sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true; sun.shadow.mapSize.set(mobile?1024:2048,mobile?1024:2048);
     Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 65, bottom: -55, near: 1, far: 200 });
     sun.shadow.bias = -.00008; sun.shadow.normalBias = .015;sun.shadow.radius=1.5; scene.add(sun);
-    const city = new THREE.Group(); const planned=new THREE.Group(); const labels=new THREE.Group(),celebrations=new THREE.Group(); scene.add(city, planned, labels,celebrations);
+    const city = new THREE.Group(), planned=new THREE.Group();
+    const labels=new THREE.Group(), celebrations=new THREE.Group();
+    const overlayScene=new THREE.Scene();
+    overlayScene.add(labels,celebrations);
+    scene.add(city,planned,overlayScene);
     const labelRenderer=new CSS2DRenderer();labelRenderer.domElement.className='score-label-layer';
     el.appendChild(labelRenderer.domElement);
     const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(el.clientWidth,el.clientHeight,{samples:mobile?2:4}));
@@ -156,6 +161,21 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
     let idleTimer:ReturnType<typeof setTimeout>|undefined;
     let frame:number|undefined,continuousUntil=0,previousTime=performance.now(),renderSamples=0,renderAverage=0;
     function invalidate(duration=0){clearTimeout(idleTimer);idleTimer=undefined;continuousUntil=Math.max(continuousUntil,performance.now()+duration);if(frame===undefined)frame=requestAnimationFrame(animate);}
+    let destination: THREE.Vector3 | null = null;
+    const departure = new THREE.Vector3(), offset = new THREE.Vector3();
+    let departed = 0, duration = 0;
+    const pickable: THREE.Object3D[] = [];
+    let pickRevision = -1;
+    function cityHit() {
+      if (pickRevision !== city.userData.revision) {
+        pickRevision = city.userData.revision;
+        pickable.length = 0;
+        for (const mesh of city.children) {
+          if (mesh.userData.owner || mesh.userData.project) pickable.push(mesh);
+        }
+      }
+      return raycaster.intersectObjects(pickable,true)[0];
+    }
     function resize() {
       const w = el.clientWidth, h = el.clientHeight; const view = window.innerWidth<=760?Math.max(26,19*h/w):26;
       camera.left = -view * w / h; camera.right = view * w / h; camera.top = view; camera.bottom = -view;
@@ -192,7 +212,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
         if(preview)props.current.onPlacement?.(preview.object.userData.placement);
         return;
       }
-      const hit = raycaster.intersectObjects(city.children,true).find(v => v.object.userData.owner||v.object.userData.project);
+      const hit = cityHit();
       if (hit?.object.userData.project) props.current.onProject(hit.object.userData.project);
       else if (hit) props.current.onSelect(hit.object.userData.owner);
     };
@@ -216,7 +236,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
         const start=point&&e&&!visible?.object.userData.owner?pickStreetStart(point,e.startRoads.values(),e.startObstacles):null;
         renderer.domElement.style.cursor=start?'crosshair':'not-allowed';props.current.onStreetPick?.(start);return;
       }
-      renderer.domElement.style.cursor = raycaster.intersectObjects(city.children,true).some(v => v.object.userData.owner||v.object.userData.project) ? 'pointer' : 'grab';
+      if (!pointerActive) renderer.domElement.style.cursor = cityHit() ? 'pointer' : 'grab';
     };
     const chooseStreet=(event:MouseEvent)=>{
       if(!props.current.pickingStreet||event.button!==0||tapMoved||multiTouch)return;
@@ -255,7 +275,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
     renderer.domElement.addEventListener('pointercancel',pointerCancel);
     renderer.domElement.addEventListener('keyup',keyUp);
     let controlsActive=false;
-    const controlsStart=()=>{controlsActive=true;invalidate();};
+    const controlsStart=()=>{if(engine.current)engine.current.focus=null;controlsActive=true;invalidate();};
     const controlsEnd=()=>{controlsActive=false;panEnd();invalidate(900);};
     renderer.domElement.addEventListener('pointermove', move);controls.addEventListener('start',controlsStart);controls.addEventListener('end',controlsEnd);
     const cameraDirection = new THREE.Vector3();
@@ -271,10 +291,18 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       const navigating=walk.enabled?walk.update(seconds):keyboard.update(seconds);
       if(navigating&&e)e.focus=null;
       if (e?.focus&&!walk.enabled) {
-        const delta = e.focus.clone().sub(controls.target);
-        const step = reducedMotion() ? 1 : .08;
-        controls.target.addScaledVector(delta,step); camera.position.addScaledVector(delta,step);
-        if (delta.length() < .03) { e.focus = null; panEnd(); }
+        if (destination !== e.focus) {
+          destination = e.focus;
+          departure.copy(controls.target);
+          departed = now;
+          duration = Math.min(1050, 340 + 65 * Math.sqrt(departure.distanceTo(destination)));
+        }
+        const t = reducedMotion() ? 1 : Math.min(1, (now - departed) / duration);
+        const ease = t*t*t*(10 + t*(-15 + 6*t));
+        offset.lerpVectors(departure,destination,ease).sub(controls.target);
+        camera.position.add(offset);
+        controls.target.add(offset);
+        if (t === 1) { e.focus = null; panEnd(); }
       }
       const light=props.current.lighting;
       ambient.intensity = THREE.MathUtils.lerp(.8,2.1,light.daylight);
@@ -320,7 +348,10 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
           if(motion){particle.position.y=particle.userData.y+t*5;particle.rotation.set(t*2,particle.userData.angle+t*2,0);}
         }
       }
-      if(assets.process(mobile?3:5)){refreshShadows();outline.selectedObjects=walk.enabled?[]:city.children.filter(mesh=>mesh.userData.owner===props.current.selected||mesh.userData.project===props.current.selected);}
+      if(assets.process(mobile?3:5)){
+        refreshShadows();
+        if(!walk.enabled)outline.selectedObjects=city.children.filter(mesh=>mesh.userData.project && mesh.userData.project===props.current.selected);
+      }
       if(lightSourcesRevision!==city.userData.revision){streetLights.setSources(city);lightSourcesRevision=city.userData.revision;}
       for(const object of city.children){
         const owner=props.current.decorationOwner;
@@ -336,7 +367,9 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       planned.visible=!walk.enabled;
       interactions.update(outline);
       streetLights.update(ground,light.lightsOn,[interactions.group,decorationOverlay],seconds);
-      renderPass.camera=renderingCamera;outline.renderCamera=renderingCamera;outline.enabled=!props.current.decorationOwner&&outline.selectedObjects.length>0;
+      renderPass.camera=renderingCamera;
+      outline.renderCamera=renderingCamera;
+      outline.enabled=!props.current.decorationOwner && outline.selectedObjects.length>0;
       if(walk.enabled){
         streetSky.set(light.skyEdge);scene.background=streetSky;
         if(!(scene.fog instanceof THREE.Fog))scene.fog=new THREE.Fog(streetSky,65,140);
@@ -355,7 +388,10 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
           renderSamples=0;renderAverage=0;
         }
       }
-      if(labels.children.length||celebrations.children.length)labelRenderer.render(scene,renderingCamera);
+      if(labels.children.length||celebrations.children.length) {
+        // Only the overlay branches contain CSS objects. Skip the terrain and mesh hierarchy.
+        labelRenderer.render(overlayScene,renderingCamera);
+      }
       const nextDetail=walk.enabled?0:detailForZoom(camera.zoom,props.current.lodEnabled);
       if(nextDetail!==detailRef.current){detailRef.current=nextDetail;setDetail(nextDetail);}
       const active=Boolean(assets.pending||ownedWalking||navigating||controlsActive||e?.focus||props.current.placementMode||celebrations.children.length||now<continuousUntil);
@@ -372,7 +408,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       renderer.domElement.removeEventListener('keyup',keyUp);
       renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',contextRestored);controls.removeEventListener('start',controlsStart);controls.removeEventListener('end',controlsEnd); terrain.dispose();nature.dispose();owned.dispose();disposeGroup(decorationOverlay);disposeGroup(startPaths);disposeGroup(startMarker); assets.dispose();disposeGroup(planned);celebrations.children.forEach(b=>b.userData.label.element.remove());disposeGroup(celebrations);
       outline.dispose();output.dispose();composer.dispose();renderer.dispose();renderer.forceContextLoss();
-      labels.clear();labelRenderer.domElement.remove();
+      disposeGroup(labels);labelRenderer.domElement.remove();
       renderer.domElement.remove(); engine.current = null;
     };
   }, []);
@@ -393,7 +429,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       e.renderer.domElement.focus({preventScroll:true});
     }else{
       e.walk.setEnabled(false);e.controls.enabled=true;
-      e.outline.selectedObjects=e.city.children.filter(mesh=>mesh.userData.owner===props.current.selected||mesh.userData.project===props.current.selected);
+      e.outline.selectedObjects=e.city.children.filter(mesh=>mesh.userData.project && mesh.userData.project===props.current.selected);
       e.renderer.domElement.setAttribute('aria-label','Interactive 3D city. WASD moves, Q and E rotate. Drag to orbit, scroll to zoom, or select a tower.');
       const position=plotCoordinates(e.controls.target.x,e.controls.target.z);
       props.current.onPan(Math.round(position.x/4)*4,Math.round(position.z/4)*4);
@@ -462,13 +498,13 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
   useEffect(()=>{
     const e=engine.current;if(!e||!placementMode||!placementOrigin)return;
     const position=plotPosition(placementOrigin.x,placementOrigin.z);
-    e.focus=new THREE.Vector3(position.x,0,position.z);e.invalidate(1600);
+    e.focus=new THREE.Vector3(position.x,0,position.z);e.invalidate();
   },[placementMode,placementOrigin?.x,placementOrigin?.z]);
   useEffect(() => {
     const e = engine.current; if (!e) return;
     e.night = night;
     e.assets.reconcile(buildings.filter(b=>Math.abs(b.x-center.x)<=VIEW_RADIUS&&Math.abs(b.z-center.z)<=VIEW_RADIUS),night,lightsOn,projects,detail,center);
-    e.outline.selectedObjects=e.walk.enabled?[]:e.city.children.filter(mesh=>mesh.userData.owner===props.current.selected||mesh.userData.project===props.current.selected);
+    e.outline.selectedObjects=e.walk.enabled?[]:e.city.children.filter(mesh=>mesh.userData.project && mesh.userData.project===props.current.selected);
     e.shadowsDirty=true;e.invalidate();
   }, [buildings,night,lightsOn,center.x,center.z,projects,detail]);
   useEffect(()=>{
@@ -496,14 +532,49 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
     e.invalidate();
   },[debugScores,previews,buildings,placementMode,placementChoice]);
   useEffect(()=>{
-    const e=engine.current;if(!e)return;e.labels.clear();
+    const e=engine.current;if(!e)return;disposeGroup(e.labels);
+    const resident = buildings.find(b=>b.id===selected);
+    if (resident && !streetView && !decorationOwner && !pickingStreet && !placementMode && !debugScores) {
+      const position = plotPosition(resident.x,resident.z);
+      const form = buildingForm(resident,neighborhoodDensity(buildings)(resident.x,resident.z));
+      const anchor = document.createElement('div');
+      anchor.className = 'roof-anchor';
+      const flag = document.createElement('span');
+      if (lastRoof.current===resident.id) anchor.classList.add('is-stationary');
+      lastRoof.current=resident.id;
+      flag.textContent = '@'+resident.username;
+      const level = document.createElement('b');
+      level.textContent = String(resident.level);
+      flag.insertBefore(level,flag.firstChild);
+      anchor.appendChild(flag);
+      const label = new CSS2DObject(anchor);
+      label.center.set(.5,1);
+      label.position.set(position.x,form.topY+.45,position.z);
+      e.labels.add(label);
+      const radius=Math.hypot(form.footprint.w,form.footprint.d)*.5+.25;
+      const ring=new THREE.Mesh(new THREE.RingGeometry(radius,radius+.085,64),
+        new THREE.MeshBasicMaterial({color:'#92fff0',depthWrite:false,transparent:true,opacity:.95}));
+      ring.rotation.x=-Math.PI/2;
+      ring.position.set(position.x,.2,position.z);
+      e.labels.add(ring);
+    }
     for(const project of projects){
       if(project.funded>=project.goal)continue;
       if(Math.abs(project.x-center.x)>VIEW_RADIUS||Math.abs(project.z-center.z)>VIEW_RADIUS)continue;
       const element=document.createElement('button');element.className='public-site-label';
       element.textContent=`${project.name} · ${Math.round(project.funded/project.goal*100)}%`;
       element.onclick=()=>props.current.onProject(project.id);element.setAttribute('aria-label',`Open public project ${project.name}`);
-      const label=new CSS2DObject(element),position=plotPosition(project.x,project.z);label.position.set(position.x,3,position.z);e.labels.add(label);
+      const label=new CSS2DObject(element),position=plotPosition(project.x,project.z);
+      label.position.set(position.x,3,position.z);
+      const projected=new THREE.Vector3(), viewport=new THREE.Vector2();
+      label.onBeforeRender=(_renderer,_scene,camera)=>{
+        const width=e.renderer.getSize(viewport).x;
+        const x=(projected.copy(label.position).project(camera).x+1)*width/2;
+        element.style.visibility=x<0||x>width?'hidden':'';
+        // Reserve half the maximum caption width at the screen edges.
+        label.center.x=THREE.MathUtils.clamp(.5+(x-THREE.MathUtils.clamp(x,82,width-82))/164,0,1);
+      };
+      e.labels.add(label);
     }
     if(!debugScores){e.invalidate();return;}
     const scoreAt=neighborhoodScores(buildings);
@@ -529,7 +600,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
   },[buildings,selected,debugScores,previews,center.x,center.z,projects]);
   useEffect(() => {
     const e = engine.current; if (!e) return;
-    e.outline.selectedObjects=e.walk.enabled?[]:e.city.children.filter(mesh=>mesh.userData.owner===selected||mesh.userData.project===selected);
+    e.outline.selectedObjects=e.walk.enabled?[]:e.city.children.filter(mesh=>mesh.userData.project && mesh.userData.project===selected);
     e.invalidate();
   }, [selected,buildings]);
   useEffect(()=>{const e=engine.current;if(e){e.shadowsDirty=true;e.invalidate();}},[lighting]);

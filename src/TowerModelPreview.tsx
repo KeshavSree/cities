@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { Building } from '../shared/types';
 import { plotPosition } from '../shared/world';
 import { buildingForm } from './buildingForm';
 import { buildCity } from './cityGeometry';
 import { disposeGroup } from './sceneResources';
+import { buildingDesignKey } from './cityRevisions';
 
 interface PreviewEngine {
   renderer:THREE.WebGLRenderer;
@@ -14,8 +15,10 @@ interface PreviewEngine {
   street:THREE.Group;
 }
 
-export function TowerModelPreview({building,activeSegment,onLayout}:{building:Building;activeSegment:number;onLayout:(centers:number[],street:number)=>void}){
+
+export const TowerModelPreview = memo(function TowerModelPreview({building,activeSegment,onLayout}:{building:Building;activeSegment:number;onLayout:(centers:number[],street:number)=>void}){
   const host=useRef<HTMLDivElement>(null),engine=useRef<PreviewEngine|null>(null);
+  const design=buildingDesignKey(building);
 
   useEffect(()=>{
     const element=host.current;if(!element)return;
@@ -73,26 +76,32 @@ export function TowerModelPreview({building,activeSegment,onLayout}:{building:Bu
       renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',contextRestored);
       disposeGroup(model);renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();
     };
-  },[building,onLayout]);
+  },[design,building.decorations,onLayout]);
 
   useEffect(()=>{
     const current=engine.current;if(!current)return;
     let frame=0;
-    const animate=()=>{
+    let last=performance.now();
+    const instant=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animate=(now:number)=>{
+      const fraction=instant?1:1-Math.exp(-Math.max(0,now-last)/62);
+      last=now;
       let moving=false;
       current.segments.forEach((segment,index)=>{
-        const target=index===activeSegment ? .46 : 0,next=THREE.MathUtils.lerp(segment.position.x,target,.24);
+        const target=index===activeSegment ? .46 : 0,next=THREE.MathUtils.lerp(segment.position.x,target,fraction);
         if(Math.abs(next-target)>.006)moving=true;
         segment.position.x=Math.abs(next-target)<=.006?target:next;
       });
-      const streetTarget=activeSegment===-1 ? .46 : 0,streetNext=THREE.MathUtils.lerp(current.street.position.x,streetTarget,.24);
+      const streetTarget=activeSegment===-1 ? .46 : 0,streetNext=THREE.MathUtils.lerp(current.street.position.x,streetTarget,fraction);
       if(Math.abs(streetNext-streetTarget)>.006)moving=true;
       current.street.position.x=Math.abs(streetNext-streetTarget)<=.006?streetTarget:streetNext;
       current.renderer.render(current.scene,current.camera);
       if(moving)frame=requestAnimationFrame(animate);
     };
-    animate();return()=>cancelAnimationFrame(frame);
-  },[activeSegment]);
+    animate(last);return()=>cancelAnimationFrame(frame);
+  },[activeSegment,design,building.decorations,onLayout]);
 
   return <div ref={host} className="tower-model-preview" aria-hidden="true"/>;
-}
+},(a,b)=>a.activeSegment===b.activeSegment && a.onLayout===b.onLayout &&
+  buildingDesignKey(a.building)===buildingDesignKey(b.building) &&
+  a.building.decorations===b.building.decorations);

@@ -1,0 +1,125 @@
+.app {
+  --ink: #193940;
+  --lagoon: #08776e;
+  --mint: #92fff0;
+  --paper: #fcfefd;
+  --line: #dae6e5;
+  --glide: cubic-bezier(.2,.8,.2,1);
+}
+.app .topbar {
+  background: var(--paper);
+  border-color: var(--line);
+  backdrop-filter: none;
+}
+.app .brand { letter-spacing: 0; color: var(--ink); gap: 10px }
+.app .brand-mark i { background: var(--lagoon); transform-origin: bottom }
+.app .brand-mark i:nth-child(2) { background: #37b5a3 }
+.app .brand-mark i:nth-child(3) { background: #ff9569 }
+.app .brand-period { color: var(--lagoon) }
+.app .changelog-link { color: #526970; text-decoration: none }
+.app .changelog-link:hover { text-decoration: underline }
+.app .user-button { border-radius: 6px; box-shadow: none }
+.app .topbar-bricks, .app .daily-bonus-reward { color: var(--lagoon); font-variant-numeric: tabular-nums }
+.app .view-switch, .app .map-tools, .app .daily-bonus {
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #1c414626;
+  box-shadow: 0 2px 4px #13383e14, 0 6px 16px #13383e0d;
+  backdrop-filter: none;
+}
+.app .view-switch button { color: var(--ink); border-radius: 4px; border: 0; background: transparent }
+.app .view-switch button[aria-pressed=true] { color: white; background: var(--ink) }
+.app .view-switch .street-person-figure { color: #c95c30 }
+.app .view-switch .is-selected .street-person-figure { color: #ffad77 }
+.app:not(.street-picking) .street-entry-hint { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+.app .map-tools button { color: #47646c }
+.app .map-tools button:hover { color: var(--lagoon); background: #e2f6ef }
+.app .public-site-label { max-width: 156px; overflow: hidden; text-overflow: ellipsis; background: #fcfefd; color: #345650; font-weight: 600; border-color: #25443d42; font-size: 11px }
+.app .public-site-label:hover { background: var(--ink); color: white }
+.app .tower-drawer .inspector { scrollbar-color: #bbcecc transparent }
+.app .level-progress-heading>span { color: #557079; font-size: 11px }
+.app .level-progress-track { background: #dcece9; border-radius: 2px }
+.app .level-progress-track>span { background: var(--lagoon) }
+.app .tower-link-buttons { justify-content: flex-start; gap: 8px }
+.app .tower-link-buttons .profile-links-edit { margin-left: auto }
+.app .tower-link-buttons a, .app .tower-link-buttons button:not(.profile-links-edit) {
+  width: 42px; height: 42px; border-radius: 5px; color: var(--ink); border-color: var(--line)
+}
+.app .tower-link-buttons a:hover, .app .tower-link-buttons button:hover:not(:disabled) { color: white; background: var(--lagoon) }
+.app .segment-editor .section-heading h3 { color: var(--ink); font-size: 14px }
+.app .segment-editor .tier-slice-copy strong { font-size: 12px; color: var(--ink) }
+.app .segment-editor .tier-slice-copy small { font-size: 10px; color: #57727a; margin-top: 2px }
+.app .segment-editor .tier-slice:is(:hover,:focus-visible,[aria-pressed=true]) .tier-slice-copy {
+  transform: translate(5px,var(--tier-label-y-offset,0));
+}
+.app .segment-editor .tier-slice:is(:hover,:focus-visible,[aria-pressed=true]) strong { color: var(--lagoon) }
+.app .segment-editor .streetview-button { color: white; background: var(--ink); border: none; font-size: 14px }
+.app .segment-editor .streetview-button:hover { background: var(--lagoon) }
+@media(min-width:761px){
+  .app .drawer-handle { width: 40px; left: -40px; height: 48px; border-radius: 6px 0 0 6px; color: var(--lagoon) }
+  .app .drawer-handle svg { width: 23px }
+  .app .daily-bonus, .app .map-controls { left: 28px }
+  .app .daily-bonus { width: 192px; justify-content: space-between; padding: 12px 15px; bottom: 88px }
+  .app .map-controls { bottom: 28px }
+  .app .map-tools { width: 192px; justify-content: space-between }
+}
+@media(max-width:760px){
+  .app .mobile-dock button { color: #50666e; font-size: 10px }
+  .app .mobile-dock button.is-active { background: #def5ed; color: #075e56 }
+  .app .map-tools button { min-width: 38px; min-height: 40px }
+}
+@media(prefers-reduced-motion:no-preference){
+  .app .tower-drawer { transition: transform 360ms var(--glide) }
+  .app .brand-mark i { animation: build-mark 480ms var(--glide) both }
+  .app .brand-mark i:nth-child(2) { animation-delay: 80ms }
+  .app .brand-mark i:nth-child(3) { animation-delay: 150ms }
+  .app .brand:hover .brand-mark i { animation: build-mark 350ms var(--glide) both }
+  .app .tower-drawer.is-open .level-progress-track>span { transform-origin:left; animation: build-mark-x 650ms 110ms var(--glide) both }
+  .app .view-switch button { transition: background-color 180ms, color 180ms }
+  .app .map-tools button:active svg, .app .mobile-dock button:active svg { transform: scale(.84) }
+  .app .map-tools svg, .app .mobile-dock svg { transition: transform 160ms var(--glide) }
+  .app .street-editor-placement-status { animation: dock-in 230ms var(--glide) both }
+  @keyframes build-mark { from { transform: scaleY(0) } }
+  @keyframes build-mark-x { from { transform: scaleX(0) } }
+  @keyframes dock-in { from { opacity:0; translate: 0 8px } }
+}
+.roof-anchor {
+  pointer-events: none;
+  padding-bottom: 15px;
+  z-index: 20 !important;
+}
+.roof-anchor span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid #fff;
+  border-radius: 7px;
+  background: #193940;
+  color: white;
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: 0 3px 9px #11293138;
+}
+.roof-anchor b {
+  padding: 3px 5px;
+  background: #92fff0;
+  color: #14383c;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.roof-anchor::after {
+  content: "";
+  position: absolute;
+  inset: auto 50% 0;
+  width: 2px;
+  height: 15px;
+  background: white;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .roof-anchor:not(.is-stationary) span { animation: roof-arrive 420ms cubic-bezier(.2,.9,.28,1.25) both; transform-origin: bottom }
+  @keyframes roof-arrive {
+    from { opacity: 0; transform: translateY(12px) scale(.78) }
+  }
+}
