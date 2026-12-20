@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CityAssets } from './CityAssets';
@@ -18,6 +18,7 @@ import type { CityLighting } from './lighting';
 import { StreetLighting} from './StreetLighting';
 import { neighborhoodDensity, neighborhoodScores, streetNetwork, streetDensity, roadWidth, roadShoulder, type GroundPoint } from './neighborhood';
 import { CameraKeyboard } from './CameraKeyboard';
+import { shortestOrbitDelta,flightZoom,drawerScreenOffset } from './cameraFlight';
 import { StreetInteraction } from './StreetInteraction';
 import type { StreetInteractionState } from './streetInteractionState';
 import { StreetWalk, type WalkDirection } from './StreetWalk';
@@ -34,19 +35,22 @@ import { OwnedNeighbors } from './OwnedNeighbors';
 import { decorationModel } from './DecorationModels';
 import { decorationFootprint, placementError, DECORATION_ROAD_INSET, type DecorationDraft } from '../shared/decorations';
 import './tower-upgrade.css';
+import { createTowerUpgrade, updateTowerUpgrade } from './towerUpgrade';
 
 export interface SceneHandle { joystick:(side:number,forward:number)=>void;useItem:()=>void;takeItem:()=>DecorationDraft|null;focus: (b: {x:number;z:number;level?:number}) => void; reset: () => void; zoom: (amount: number) => void; walk:(direction:WalkDirection,held:boolean)=>void; streetDropPoint:(x:number,y:number)=>StreetStart|null; streetGuidePoint:()=>({x:number;y:number;start:StreetStart}|null); look:()=>void; rotateItem:()=>void; cancelItem:()=>void; }
-interface Props { buttonOnlyItems?:boolean;preserveStreetDraft?:boolean;streetDraft?:DecorationDraft|null; onStreetSave?:(draft:DecorationDraft)=>Promise<boolean>; onStreetDraftCancel?:()=>void; onStreetState?:(state:StreetInteractionState)=>void; onMouseLock?:(locked:boolean,blocked?:boolean)=>void; ownerId?:string|null; pageVisible?:boolean; streetView?:boolean; pickingStreet?:boolean; streetStart?:StreetStart|null; onStreetPick?:(start:StreetStart|null)=>void; onStreetEnter?:(start:StreetStart)=>void; decorationOwner?:string|null; decorationDraft?:DecorationDraft|null; decorationPointLocked?:boolean; onDecorationPosition?:(x:number,z:number,lock?:boolean)=>void; onDecorationCancel?:()=>void; navigationPaused?:boolean; onStreetExit?:()=>void; buildings: Building[]; selected: string | null; lighting: CityLighting; center: {x:number;z:number}; debugScores:boolean; lodEnabled:boolean; previews:PlotPreview[]; placementMode?:boolean; placementOrigin?:{x:number;z:number}; placementChoice?:string|null; onPlacement?:(key:string)=>void; projects:PublicProject[]; onProject:(id:string)=>void; onSelect: (id: string) => void; onPan: (x: number, z: number) => void; }
+interface Props { drawerOpen?:boolean; buttonOnlyItems?:boolean;preserveStreetDraft?:boolean;streetDraft?:DecorationDraft|null; onStreetSave?:(draft:DecorationDraft)=>Promise<boolean>; onStreetDraftCancel?:()=>void; onStreetState?:(state:StreetInteractionState)=>void; onMouseLock?:(locked:boolean,blocked?:boolean)=>void; ownerId?:string|null; pageVisible?:boolean; streetView?:boolean; pickingStreet?:boolean; streetStart?:StreetStart|null; onStreetPick?:(start:StreetStart|null)=>void; onStreetEnter?:(start:StreetStart)=>void; decorationOwner?:string|null; decorationDraft?:DecorationDraft|null; decorationPointLocked?:boolean; onDecorationPosition?:(x:number,z:number,lock?:boolean)=>void; onDecorationCancel?:()=>void; navigationPaused?:boolean; onStreetExit?:()=>void; buildings: Building[]; selected: string | null; lighting: CityLighting; center: {x:number;z:number}; debugScores:boolean; lodEnabled:boolean; previews:PlotPreview[]; placementMode?:boolean; placementOrigin?:{x:number;z:number}; placementChoice?:string|null; onPlacement?:(key:string)=>void; projects:PublicProject[]; onProject:(id:string)=>void; onSelect: (id: string) => void; onPan: (x: number, z: number) => void; }
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 type DetailLevel=0|1|2;
 const detailForZoom=(zoom:number,enabled=true):DetailLevel=>!enabled||zoom>=.56?0:1;
 interface SceneEngine {
   assets:CityAssets;nature:WildNature;streetLights:StreetLighting;owned:OwnedNeighbors;interactions:StreetInteraction;scene:THREE.Scene;renderer:THREE.WebGLRenderer;camera:THREE.OrthographicCamera;controls:OrbitControls;walk:StreetWalk;
   city:THREE.Group;planned:THREE.Group;labels:THREE.Group;celebrations:THREE.Group;outline:OutlinePass;
-  focus:THREE.Vector3|null;night:boolean;decorationOverlay:THREE.Group;startPaths:THREE.Group;startMarker:THREE.Group;startRoads:ReturnType<typeof streetNetwork>['roads'];startObstacles:StreetPoint[][];resize:()=>void;invalidate:(duration?:number)=>void;shadowsDirty:boolean;
+  focus:THREE.Vector3|null;focusZoom:number;resetOrbit:boolean;night:boolean;decorationOverlay:THREE.Group;startPaths:THREE.Group;startMarker:THREE.Group;startRoads:ReturnType<typeof streetNetwork>['roads'];startObstacles:StreetPoint[][];resize:()=>void;syncFraming:()=>void;invalidate:(duration?:number)=>void;shadowsDirty:boolean;
 }
 
-export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ buttonOnlyItems=false,preserveStreetDraft=false,streetDraft=null,onStreetSave,onStreetDraftCancel,onStreetState,onMouseLock,ownerId=null, pageVisible=true, streetView=false, pickingStreet=false, streetStart=null, onStreetPick,onStreetEnter, decorationOwner=null, decorationDraft=null, decorationPointLocked=false, onDecorationPosition, onDecorationCancel, navigationPaused=false, onStreetExit, buildings, selected, lighting, center, debugScores, lodEnabled, previews, placementMode=false, placementOrigin, placementChoice=null, onPlacement, projects, onProject, onSelect, onPan }, ref) {
+export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ drawerOpen=false,buttonOnlyItems=false,preserveStreetDraft=false,streetDraft=null,onStreetSave,onStreetDraftCancel,onStreetState,onMouseLock,ownerId=null, pageVisible=true, streetView=false, pickingStreet=false, streetStart=null, onStreetPick,onStreetEnter, decorationOwner=null, decorationDraft=null, decorationPointLocked=false, onDecorationPosition, onDecorationCancel, navigationPaused=false, onStreetExit, buildings, selected, lighting, center, debugScores, lodEnabled, previews, placementMode=false, placementOrigin, placementChoice=null, onPlacement, projects, onProject, onSelect, onPan }, ref) {
+  const framing=useRef({drawerOpen,streetView,decorationOwner,pickingStreet,placementMode});
+  framing.current={drawerOpen,streetView,decorationOwner,pickingStreet,placementMode};
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<SceneEngine|null>(null);
   const night=lighting.night,lightsOn=lighting.lightsOn;
@@ -63,10 +67,10 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       const resident=props.current.buildings.find(t=>t.x===b.x&&t.z===b.z),position=plotPosition(b.x,b.z);
       const height=resident?buildingForm({...resident,level:b.level??resident.level}).topY:0;
       e.focus=new THREE.Vector3(position.x,height>12?height*.42:0,position.z);
-      if(height>22){e.camera.zoom=Math.min(e.camera.zoom,.9);e.camera.updateProjectionMatrix();}
+      e.focusZoom=THREE.MathUtils.clamp(Math.min(e.camera.zoom,40/Math.max(height,1)),.4,3.8);e.resetOrbit=false;
       e.invalidate();
     },
-    reset() { const e = engine.current; if (!e) return; e.focus = new THREE.Vector3(0,0,0); e.camera.position.set(38, 36, 46).multiplyScalar(4).add(e.controls.target); e.camera.zoom = .83; e.camera.updateProjectionMatrix(); e.invalidate(); },
+    reset() { const e = engine.current; if (!e) return; e.focus = new THREE.Vector3(0,0,0); e.focusZoom=.83;e.resetOrbit=true;e.invalidate(); },
     takeItem(){return engine.current?.interactions.takeDraft()??null;},
     look(){const e=engine.current;if(e){e.walk.setPaused(props.current.navigationPaused||!props.current.pageVisible);e.walk.requestMouseLook();}},
     useItem(){void engine.current?.interactions.interact();},
@@ -100,7 +104,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       }
       return null;
     },
-    zoom(amount) { const e = engine.current; if (!e||e.walk.enabled) return; e.camera.zoom = THREE.MathUtils.clamp(e.camera.zoom * amount, .4, 3.8); e.camera.updateProjectionMatrix(); e.invalidate(500); },
+    zoom(amount) { const e = engine.current; if (!e||e.walk.enabled) return; e.focus=null;e.camera.zoom = THREE.MathUtils.clamp(e.camera.zoom * amount, .4, 3.8); e.camera.updateProjectionMatrix(); e.invalidate(500); },
   }), []);
 
   useEffect(() => {
@@ -163,7 +167,8 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
     function invalidate(duration=0){clearTimeout(idleTimer);idleTimer=undefined;continuousUntil=Math.max(continuousUntil,performance.now()+duration);if(frame===undefined)frame=requestAnimationFrame(animate);}
     let destination: THREE.Vector3 | null = null;
     const departure = new THREE.Vector3(), offset = new THREE.Vector3();
-    let departed = 0, duration = 0;
+    let departed = 0, duration = 0, departureZoom=1, departureAngle=0, angleDelta=0, departurePolar=0;
+    const orbitOffset=new THREE.Vector3();
     const pickable: THREE.Object3D[] = [];
     let pickRevision = -1;
     function cityHit() {
@@ -176,9 +181,26 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       }
       return raycaster.intersectObjects(pickable,true)[0];
     }
+    let screenOffset=0,offsetMoving=false,viewportWidth=1,viewportHeight=1;
+    function applyFraming(){
+      const w=viewportWidth,h=viewportHeight;
+      if(w<1||h<1)return;
+      if(screenOffset>.01)camera.setViewOffset(w,h,screenOffset,0,w,h);
+      else camera.clearViewOffset();
+    }
+    function syncFraming(){
+      const state=framing.current;
+      if(state.streetView||state.decorationOwner||state.pickingStreet||state.placementMode){
+        screenOffset=0;offsetMoving=false;applyFraming();
+      }
+      invalidate();
+    }
     function resize() {
-      const w = el.clientWidth, h = el.clientHeight; const view = window.innerWidth<=760?Math.max(26,19*h/w):26;
+      const w = el.clientWidth, h = el.clientHeight;
+      if(w<1||h<1)return;
+      viewportWidth=w;viewportHeight=h; const view = window.innerWidth<=760?Math.max(26,19*h/w):26;
       camera.left = -view * w / h; camera.right = view * w / h; camera.top = view; camera.bottom = -view;
+      applyFraming();
       camera.updateProjectionMatrix();
       if(engine.current){engine.current.walk.camera.aspect=w/h;engine.current.walk.camera.updateProjectionMatrix();}
       renderer.setSize(w,h);composer.setSize(w,h);labelRenderer.setSize(w,h);
@@ -193,7 +215,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
     const startPaths=new THREE.Group(),startMarker=new THREE.Group(),decorationOverlay=new THREE.Group(),owned=new OwnedNeighbors(()=>invalidate());scene.add(startPaths,startMarker,decorationOverlay,owned.group);
     const assets=new CityAssets(city);
     const interactions=new StreetInteraction(renderer.domElement,city,walk,()=>({buttonOnly:props.current.buttonOnlyItems,buildings:props.current.buildings,ownerId:props.current.ownerId,lightsOn:props.current.lightsOn,paused:props.current.navigationPaused||!props.current.pageVisible,onSave:draft=>props.current.onStreetSave?.(draft)??Promise.resolve(false),onCancel:()=>props.current.onStreetDraftCancel?.(),onState:state=>props.current.onStreetState?.(state)}),()=>invalidate(300),owned.group);scene.add(interactions.group);
-    engine.current = { assets,nature,streetLights,owned,interactions,scene, renderer, camera, controls, walk, decorationOverlay,startPaths,startMarker,startRoads:new Map(),startObstacles:[],city, planned, labels, celebrations, outline, focus: null, night: false, resize, invalidate, shadowsDirty:true };
+    engine.current = { assets,nature,streetLights,owned,interactions,scene, renderer, camera, controls, walk, decorationOverlay,startPaths,startMarker,startRoads:new Map(),startObstacles:[],city, planned, labels, celebrations, outline, focus: null, focusZoom:.83,resetOrbit:false, night: false, resize, syncFraming, invalidate, shadowsDirty:true };
     resize(); const observer = new ResizeObserver(resize); observer.observe(el);
     const raycaster = new THREE.Raycaster(); const pointer = new THREE.Vector2();
     let down = { x: 0, y: 0 }; let lastPan = '0,0'; let pointerActive = false;
@@ -268,7 +290,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       const x = Math.round(position.x / 4) * 4, z = Math.round(position.z / 4) * 4;
       if (`${x},${z}` !== lastPan) { lastPan = `${x},${z}`; props.current.onPan(x,z); }
     };
-    const keyboard=new CameraKeyboard(camera,controls,panEnd,()=>invalidate(250));
+    const keyboard=new CameraKeyboard(camera,controls,panEnd,()=>{if(engine.current)engine.current.focus=null;invalidate(250);});
     const keyUp = (e: KeyboardEvent) => { if(e.key.startsWith('Arrow'))panEnd(); };
     renderer.domElement.addEventListener('pointerdown',pointerDown); renderer.domElement.addEventListener('pointerup',pointerUp);renderer.domElement.addEventListener('click',chooseStreet);
     renderer.domElement.addEventListener('click',pinDecoration);
@@ -287,6 +309,13 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       const elapsed=(now-previousTime)/1000,seconds=Math.min(.05,elapsed);previousTime=now;
       const e = engine.current;
       if(document.hidden)return;
+      const framingState=framing.current;
+      const desiredOffset=drawerScreenOffset(viewportWidth,framingState.drawerOpen && window.innerWidth>760 &&
+        !framingState.streetView && !framingState.decorationOwner && !framingState.pickingStreet && !framingState.placementMode);
+      const nextOffset=reducedMotion()?desiredOffset:THREE.MathUtils.lerp(screenOffset,desiredOffset,1-Math.exp(-seconds/.065));
+      offsetMoving=Math.abs(nextOffset-desiredOffset)>.15;
+      const settledOffset=offsetMoving?nextOffset:desiredOffset;
+      if(Math.abs(settledOffset-screenOffset)>.001){screenOffset=settledOffset;applyFraming();}
       keyboard.enabled=!walk.enabled&&!props.current.decorationOwner;
       const navigating=walk.enabled?walk.update(seconds):keyboard.update(seconds);
       if(navigating&&e)e.focus=null;
@@ -294,6 +323,11 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
         if (destination !== e.focus) {
           destination = e.focus;
           departure.copy(controls.target);
+          departureZoom=camera.zoom;
+          orbitOffset.copy(camera.position).sub(controls.target);
+          const spherical=new THREE.Spherical().setFromVector3(orbitOffset);
+          departureAngle=spherical.theta;departurePolar=spherical.phi;
+          angleDelta=shortestOrbitDelta(departureAngle,Math.atan2(38,46));
           departed = now;
           duration = Math.min(1050, 340 + 65 * Math.sqrt(departure.distanceTo(destination)));
         }
@@ -302,6 +336,13 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
         offset.lerpVectors(departure,destination,ease).sub(controls.target);
         camera.position.add(offset);
         controls.target.add(offset);
+        camera.zoom=flightZoom(departureZoom,e.focusZoom,ease);
+        camera.updateProjectionMatrix();
+        if(e.resetOrbit){
+          const polar=Math.atan2(Math.hypot(38,46),36);
+          orbitOffset.setFromSphericalCoords(280,THREE.MathUtils.lerp(departurePolar,polar,ease),departureAngle+angleDelta*ease);
+          camera.position.copy(controls.target).add(orbitOffset);
+        }
         if (t === 1) { e.focus = null; panEnd(); }
       }
       const light=props.current.lighting;
@@ -338,15 +379,11 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       for(const burst of [...celebrations.children]){
         const t=(now-burst.userData.started)/2400;
         if(t>=1){burst.userData.label.element.remove();disposeGroup(burst as THREE.Group);celebrations.remove(burst);continue;}
-        const fade=Math.min(1,(1-t)*2),motion=!reducedMotion();
-        const ring=burst.userData.ring as THREE.Mesh<THREE.RingGeometry,THREE.MeshBasicMaterial>;
-        ring.scale.setScalar(motion?1+t*1.8:1);ring.material.opacity=.65*fade;
-        const glow=burst.userData.glow as THREE.Mesh<THREE.BoxGeometry,THREE.MeshBasicMaterial>;
-        glow.material.opacity=.13*fade;
-        for(const particle of burst.userData.particles as THREE.Mesh<THREE.BoxGeometry,THREE.MeshBasicMaterial>[]){
-          particle.material.opacity=fade;
-          if(motion){particle.position.y=particle.userData.y+t*5;particle.rotation.set(t*2,particle.userData.angle+t*2,0);}
-        }
+        updateTowerUpgrade(burst as THREE.Group,t);
+      }
+      const upgradingResidents=new Set(celebrations.children.map(burst=>burst.userData.buildingId));
+      for(const label of labels.children){
+        if(label.userData.roofResidentId!==undefined)label.visible=!upgradingResidents.has(label.userData.roofResidentId);
       }
       if(assets.process(mobile?3:5)){
         refreshShadows();
@@ -394,7 +431,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       }
       const nextDetail=walk.enabled?0:detailForZoom(camera.zoom,props.current.lodEnabled);
       if(nextDetail!==detailRef.current){detailRef.current=nextDetail;setDetail(nextDetail);}
-      const active=Boolean(assets.pending||ownedWalking||navigating||controlsActive||e?.focus||props.current.placementMode||celebrations.children.length||now<continuousUntil);
+      const active=Boolean(offsetMoving||assets.pending||ownedWalking||navigating||controlsActive||e?.focus||props.current.placementMode||celebrations.children.length||now<continuousUntil);
       if(active)invalidate();else if(Number.isFinite(owned.nextUpdate))idleTimer=setTimeout(()=>invalidate(),Math.max(16,owned.nextUpdate*1000));
     }
     const visibility=()=>{if(!document.hidden){previousTime=performance.now();invalidate();}};document.addEventListener('visibilitychange',visibility);
@@ -498,7 +535,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
   useEffect(()=>{
     const e=engine.current;if(!e||!placementMode||!placementOrigin)return;
     const position=plotPosition(placementOrigin.x,placementOrigin.z);
-    e.focus=new THREE.Vector3(position.x,0,position.z);e.invalidate();
+    e.focus=new THREE.Vector3(position.x,0,position.z);e.focusZoom=e.camera.zoom;e.resetOrbit=false;e.invalidate();
   },[placementMode,placementOrigin?.x,placementOrigin?.z]);
   useEffect(() => {
     const e = engine.current; if (!e) return;
@@ -521,7 +558,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
         }catch{/* Fall back to levels observed during this visit. */}
       }
       if(!pageVisible||previous===undefined||b.level<=previous||Math.abs(b.x-center.x)>VIEW_RADIUS||Math.abs(b.z-center.z)>VIEW_RADIUS)continue;
-      if(e.celebrations.children.length<5)e.celebrations.add(upgradeCelebration(b,density(b.x,b.z),previous));
+      if(e.celebrations.children.length<5)e.celebrations.add(createTowerUpgrade(b,density(b.x,b.z),previous));
     }
     if(e.celebrations.children.length)e.invalidate(2500);
   },[buildings,center.x,center.z,ownerId,pageVisible]);
@@ -548,6 +585,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
       flag.insertBefore(level,flag.firstChild);
       anchor.appendChild(flag);
       const label = new CSS2DObject(anchor);
+      label.userData.roofResidentId=resident.id;
       label.center.set(.5,1);
       label.position.set(position.x,form.topY+.45,position.z);
       e.labels.add(label);
@@ -603,6 +641,7 @@ export const CityScene = forwardRef<SceneHandle, Props>(function CityScene({ but
     e.outline.selectedObjects=e.walk.enabled?[]:e.city.children.filter(mesh=>mesh.userData.project && mesh.userData.project===selected);
     e.invalidate();
   }, [selected,buildings]);
+  useLayoutEffect(()=>{engine.current?.syncFraming();},[drawerOpen,streetView,decorationOwner,pickingStreet,placementMode]);
   useEffect(()=>{const e=engine.current;if(e){e.shadowsDirty=true;e.invalidate();}},[lighting]);
   return <div className="scene" ref={host}>{unavailable && <div className="webgl-fallback"><h2>Your city needs WebGL</h2><p>Enable hardware acceleration or open a browser that supports WebGL. You can still use the resident list and building controls.</p></div>}</div>;
 });
@@ -684,27 +723,6 @@ function drawStreetStart(group:THREE.Group,point:StreetPoint){
   const ring=new THREE.Mesh(new THREE.RingGeometry(.28,.39,32),material);ring.rotation.x=-Math.PI/2;ring.renderOrder=5;group.add(ring);
   const pin=new THREE.Mesh(new THREE.ConeGeometry(.24,.6,16),material);pin.rotation.z=Math.PI;pin.position.y=.6;pin.renderOrder=5;group.add(pin);
   const head=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),new THREE.MeshBasicMaterial({color:'#ffd36d',depthTest:false}));head.position.y=1.1;head.renderOrder=5;group.add(head);
-}
-
-function upgradeCelebration(building:Building,density:number,previousLevel=building.level-1){
-  const burst=new THREE.Group(),position=plotPosition(building.x,building.z),form=buildingForm(building,density);
-  burst.position.set(position.x,0,position.z);
-  const ring=new THREE.Mesh(new THREE.RingGeometry(1.8,1.95,48),new THREE.MeshBasicMaterial({color:'#ffd784',transparent:true,opacity:.65,side:THREE.DoubleSide,depthWrite:false}));
-  ring.rotation.x=-Math.PI/2;ring.position.y=.22;burst.add(ring);
-  const glow=new THREE.Mesh(new THREE.BoxGeometry(form.footprint.w+.15,form.height+.1,form.footprint.d+.15),new THREE.MeshBasicMaterial({color:'#ffe4a2',transparent:true,opacity:.13,depthWrite:false}));
-  glow.position.y=form.baseY+form.height/2;glow.rotation.y=plotPlan(building.x,building.z).rotation;burst.add(glow);
-  const particles:THREE.Mesh<THREE.BoxGeometry,THREE.MeshBasicMaterial>[]=[];
-  if(!reducedMotion())for(let i=0;i<24;i++){
-    const angle=i/24*Math.PI*2,radius=2+(i%4)*.35,y=form.topY*.2+(i%7)*Math.max(.5,form.height/9);
-    const particle=new THREE.Mesh(new THREE.BoxGeometry(.12,.18,.12),new THREE.MeshBasicMaterial({color:i%3?'#ffd784':'#fff4d7',transparent:true,depthWrite:false}));
-    particle.position.set(Math.cos(angle)*radius,y,Math.sin(angle)*radius);particle.userData={angle,y};burst.add(particle);particles.push(particle);
-  }
-  const element=document.createElement('div');element.style.pointerEvents='none';element.setAttribute('role','status');
-  const caption=document.createElement('div');caption.className='tower-upgrade-label';element.appendChild(caption);
-  const tier=tierForLevel(building.level);
-  caption.textContent=`Level ${building.level}!${tierIndex(previousLevel)!==tierIndex(building.level) ? ` · ${tier.name}` : ''}`;
-  const label=new CSS2DObject(element);label.position.y=form.topY+1.8;burst.add(label);
-  burst.userData={started:performance.now(),ring,glow,particles,label};return burst;
 }
 
 function drawPlacementHolograms(group:THREE.Group,previews:PlotPreview[],selected:string|null){

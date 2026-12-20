@@ -16,19 +16,28 @@ export function BrickRewardBurst({ flight, onComplete }: { flight: RewardFlight;
     const timer = setTimeout(onComplete,(flight.count-1)*flight.staggerMs+flight.hoverMs+850);
     return () => clearTimeout(timer);
   }, [flight,onComplete]);
+  const clampX = (x:number) => Math.max(16, Math.min(window.innerWidth - 16, x));
+  const clampY = (y:number) => Math.max(16, Math.min(window.innerHeight - 16, y));
+  const origin = { x:clampX(flight.origin.x), y:clampY(flight.origin.y) };
+  const target = { x:clampX(flight.target.x), y:clampY(flight.target.y) };
   return <div className="brick-reward-burst" aria-hidden="true">
     {Array.from({ length: flight.count }, (_, i) => {
       const angle = i * 2.39996, radius = 24 + Math.sqrt(i/Math.max(1,flight.count-1)) * 48;
-      const x = flight.origin.x + Math.cos(angle) * radius;
-      const y = flight.origin.y + Math.sin(angle) * radius * .7;
+      const x = clampX(origin.x + Math.cos(angle) * radius);
+      const y = clampY(origin.y + Math.sin(angle) * radius * .7);
       const spawnDelay=i*flight.staggerMs;
+      const dx = target.x - x, dy = target.y - y;
+      const arc = Math.min(105, Math.hypot(dx, dy) * .22);
       const style = {
         left: x - 11, top: y - 11,
-        '--spawn-x': `${flight.origin.x - x}px`, '--spawn-y': `${flight.origin.y - y}px`,
-        '--flight-x': `${flight.target.x - x}px`, '--flight-y': `${flight.target.y - y}px`,
-        animationDelay: `${spawnDelay}ms, ${spawnDelay+flight.hoverMs}ms`,
+        '--spawn-x': `${origin.x - x}px`, '--spawn-y': `${origin.y - y}px`,
+        '--flight-x': `${dx}px`, '--flight-y': `${dy}px`,
+        '--mid-x': `${dx * .48}px`, '--mid-y': `${dy * .48 - arc}px`,
+        '--tilt': `${i % 2 ? 16 : -16}deg`,
+        '--spawn-delay': `${spawnDelay}ms`,
+        '--flight-delay': `${spawnDelay+flight.hoverMs}ms`,
       } as CSSProperties;
-      return <span className="reward-brick" key={i} style={style}><Package size={22} fill="#b9dcf7" strokeWidth={1.8}/></span>;
+      return <span className="reward-brick" key={i} style={style}><span className="reward-brick-flight"><Package size={22} fill="#b3e5d5" strokeWidth={1.8}/></span></span>;
     })}
   </div>;
 }

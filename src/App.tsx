@@ -102,11 +102,11 @@ export default function App() {
   const [likePulse,setLikePulse]=useState<string|null>(null);
   useEffect(()=>{if(!likePulse)return;const timer=setTimeout(()=>setLikePulse(null),450);return()=>clearTimeout(timer);},[likePulse]);
   const [rewardFlight,setRewardFlight]=useState<RewardFlight|null>(null);
-  const dailyButton=useRef<HTMLButtonElement>(null);
   const brickCounter=useRef<HTMLSpanElement>(null);
 
   const finishRewardFlight=useCallback(()=>setRewardFlight(null),[]);
   const launchBrickFlight=useCallback((origin:{x:number;y:number},amount:number,catchUp=false)=>{
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const destination=brickCounter.current?.querySelector('svg')?.getBoundingClientRect();
     if(!destination)return;
     setRewardFlight({
@@ -379,14 +379,16 @@ export default function App() {
   };
   const focusMe=()=>{if(snapshot?.pendingPlacement)scene.current?.focus(snapshot.pendingPlacement.origin);else if(me)select(me);else location.href='/api/auth/github';};
   const action=async(key:string,fn:()=>Promise<void>)=>{if(busy)return;setBusy(key);try{await fn();}catch(e){notify(e instanceof Error?e.message:'Please try again.',true);}finally{setBusy('');}};
-  const daily=()=>action('daily',async()=>{
-    const source=dailyButton.current?.querySelector('.daily-icon')?.getBoundingClientRect();
+  const daily=(event:React.MouseEvent<HTMLButtonElement>)=>{
+    const source=(event.currentTarget.querySelector('.daily-icon, svg')??event.currentTarget).getBoundingClientRect();
+    return action('daily',async()=>{
     const result=await api<{building:Building;reward:number}>('/daily',{});
     if(result.building.bricks!==null)rememberBrickBalance(result.building.id,result.building.bricks);
     update(result.building);setSnapshot(prev=>prev?{...prev,claimedToday:true}:prev);
     if(source)launchBrickFlight({x:source.left+source.width/2,y:source.top+source.height/2},result.reward);
     notify(`Welcome back. ${result.reward} bricks and ${REWARDS.dailyXp} XP earned.`);
-  });
+    });
+  };
   const saveBio=async(bio:string)=>{
     if(busy)throw new Error('Wait for the current change to finish.');
     setBusy('profile');
@@ -492,7 +494,7 @@ export default function App() {
     </header>
 
     <main>
-      <Suspense fallback={<div className="scene-loading"><LoaderCircle className="spin" size={24}/><span>Drawing your little city…</span></div>}><CityScene ref={scene} buttonOnlyItems={mobileStreetUI} preserveStreetDraft={preserveStreetDraft} streetDraft={streetDraft} onStreetSave={saveStreetItem} onStreetDraftCancel={()=>setStreetDraft(null)} onStreetState={setStreetInteraction} onMouseLock={(locked,blocked=false)=>{setMouseLocked(locked);setMouseCaptureBlocked(blocked);}} ownerId={snapshot?.me||null} pageVisible={pageVisible} streetView={streetView&&!placementActive} pickingStreet={pickingStreet&&!placementActive} streetStart={streetStart} onStreetPick={start=>{setStreetStart(start);}} onStreetEnter={enterStreet} onStreetExit={returnToCity} navigationPaused={streetEditorOpen||drawerOpen||Boolean(modal)||settingsOpen||searchOpen||onboardingOpen} buildings={buildings} selected={selected} lighting={lighting} center={center} debugScores={showScores} lodEnabled={lodEnabled} previews={placementActive?placementOptions:previews} placementMode={placementActive} placementOrigin={placementOrigin} placementChoice={placementChoice} onPlacement={choosePlacement} projects={snapshot?.projects||[]} onProject={selectProject} onSelect={id=>{const b=buildings.find(b=>b.id===id);if(b)select(b);}} decorationOwner={streetEditorOpen&&!streetView?me?.id:null} decorationDraft={decorationDraft} decorationPointLocked={decorationPointLocked} onDecorationPosition={(x,z,lock)=>{if(busy)return;if(lock)setDecorationPointLocked(true);setDecorationDraft(previous=>{if(!previous)return null;const slot=previous.kind==='base_shop'&&me?nearestShopSlot(me,{x,z}):null,nextX=slot?.x??x,nextZ=slot?.z??z,nextRotation=slot?.rotation??previous.rotation;if(previous.x===nextX&&previous.z===nextZ&&previous.rotation===nextRotation)return previous;return {...previous,x:nextX,z:nextZ,rotation:nextRotation};});}} onDecorationCancel={cancelDecoration} onPan={(x,z)=>setCenter({x,z})}/></Suspense>
+      <Suspense fallback={<div className="scene-loading"><LoaderCircle className="spin" size={24}/><span>Drawing your little city…</span></div>}><CityScene ref={scene} drawerOpen={drawerOpen&&!placementActive} buttonOnlyItems={mobileStreetUI} preserveStreetDraft={preserveStreetDraft} streetDraft={streetDraft} onStreetSave={saveStreetItem} onStreetDraftCancel={()=>setStreetDraft(null)} onStreetState={setStreetInteraction} onMouseLock={(locked,blocked=false)=>{setMouseLocked(locked);setMouseCaptureBlocked(blocked);}} ownerId={snapshot?.me||null} pageVisible={pageVisible} streetView={streetView&&!placementActive} pickingStreet={pickingStreet&&!placementActive} streetStart={streetStart} onStreetPick={start=>{setStreetStart(start);}} onStreetEnter={enterStreet} onStreetExit={returnToCity} navigationPaused={streetEditorOpen||drawerOpen||Boolean(modal)||settingsOpen||searchOpen||onboardingOpen} buildings={buildings} selected={selected} lighting={lighting} center={center} debugScores={showScores} lodEnabled={lodEnabled} previews={placementActive?placementOptions:previews} placementMode={placementActive} placementOrigin={placementOrigin} placementChoice={placementChoice} onPlacement={choosePlacement} projects={snapshot?.projects||[]} onProject={selectProject} onSelect={id=>{const b=buildings.find(b=>b.id===id);if(b)select(b);}} decorationOwner={streetEditorOpen&&!streetView?me?.id:null} decorationDraft={decorationDraft} decorationPointLocked={decorationPointLocked} onDecorationPosition={(x,z,lock)=>{if(busy)return;if(lock)setDecorationPointLocked(true);setDecorationDraft(previous=>{if(!previous)return null;const slot=previous.kind==='base_shop'&&me?nearestShopSlot(me,{x,z}):null,nextX=slot?.x??x,nextZ=slot?.z??z,nextRotation=slot?.rotation??previous.rotation;if(previous.x===nextX&&previous.z===nextZ&&previous.rotation===nextRotation)return previous;return {...previous,x:nextX,z:nextZ,rotation:nextRotation};});}} onDecorationCancel={cancelDecoration} onPan={(x,z)=>setCenter({x,z})}/></Suspense>
 
       {!placementActive&&!streetEditorOpen&&<StreetControls onJoystick={(side,forward)=>scene.current?.joystick(side,forward)} mobileUI={mobileStreetUI} onUseItem={()=>scene.current?.useItem()} onResume={()=>{setDrawerOpen(false);setSettingsOpen(false);setModal(null);setSearchOpen(false);}} placing={false} switchingDisabled={Boolean(busy)||streetInteraction.saving} onLightingSettings={canDebug?()=>setSettingsOpen(true):undefined} active={streetView} available={Boolean(buildings.length)&&!onboardingOpen} paused={drawerOpen||Boolean(modal)||settingsOpen||searchOpen||onboardingOpen}
         picking={pickingStreet} hasHome={Boolean(me)} mouseLocked={mouseLocked} mouseCaptureBlocked={mouseCaptureBlocked} interaction={streetInteraction} onLook={()=>scene.current?.look()} onRotate={()=>scene.current?.rotateItem()} onCancelItem={()=>scene.current?.cancelItem()} onShop={()=>{scene.current?.walk('forward',false);openStreetEditor(scene.current?.takeItem()??streetDraft??undefined);}}
@@ -528,7 +530,7 @@ export default function App() {
         </div>
       </aside></TowerDrawer>}
 
-      {me && !snapshot?.claimedToday && <button ref={dailyButton} className="daily-card daily-bonus" aria-label="Collect daily bonus, 30 bricks" aria-busy={busy==='daily'} disabled={Boolean(busy)} onClick={daily}>
+      {me && !snapshot?.claimedToday && <button className="daily-card daily-bonus" aria-label="Collect daily bonus, 30 bricks" aria-busy={busy==='daily'} disabled={Boolean(busy)} onClick={daily}>
         <strong>Daily Bonus</strong><span className="daily-bonus-reward"><span className="daily-icon"><Package size={21} aria-hidden="true"/></span><span>{snapshot?.dailyReward||30}</span></span>
       </button>}
       <aside className={`settings-pane ${settingsOpen?'is-open':''}`} aria-label="Settings" aria-hidden={!settingsOpen} inert={!settingsOpen}>

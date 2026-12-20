@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { shortestOrbitDelta,flightZoom,drawerScreenOffset } from '../src/cameraFlight';
 import * as THREE from 'three';
 import type {Building} from '../shared/types';
 import { PUBLIC_PROJECTS } from '../shared/projects';
@@ -51,3 +52,18 @@ assert(squareGroup.children.some(o=>o.userData.streetLamp),'The merged Makers sq
 assert(squareGroup.children.every(o=>o.userData.project===square.id),'Plaza meshes and light markers retain project ownership after batching');
 disposeGroup(squareGroup);
 console.log('Rendering checks passed: incremental edits, no-op updates, queue coalescing, eviction, shared materials, color fidelity, spatial queries, forest reuse, stable lights, legal fixtures and placement view starts.');
+
+assert(Math.abs(shortestOrbitDelta(Math.PI-.1,-Math.PI+.1)-.2)<1e-9,'Orbit reset crosses the angle boundary by the shorter arc');
+assert(Math.abs(shortestOrbitDelta(-Math.PI+.1,Math.PI-.1)+.2)<1e-9,'Reverse orbit takes the shorter arc');
+assert(Math.abs(flightZoom(2,.5,.5)-1)<1e-9,'Zoom changes smoothly in logarithmic space');
+assert.equal(drawerScreenOffset(1200,true),170);
+assert.equal(drawerScreenOffset(1200,false),0);
+const framedCamera=new THREE.OrthographicCamera(-40,40,26,-26,.1,500);
+framedCamera.position.set(0,0,50);framedCamera.updateMatrixWorld();
+const target=new THREE.Vector3(0,0,0);
+const before=target.clone().project(framedCamera).x;
+framedCamera.setViewOffset(1200,780,drawerScreenOffset(1200,true),0,1200,780);
+const after=target.clone().project(framedCamera).x;
+assert(after<before && framedCamera.position.x===0,'Drawer framing shifts the projection without moving the world target');
+framedCamera.clearViewOffset();
+assert(Math.abs(target.clone().project(framedCamera).x-before)<1e-9,'Clearing framing restores editor coordinates');

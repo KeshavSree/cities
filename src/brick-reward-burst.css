@@ -1,5 +1,36 @@
-.brick-reward-burst{position:fixed;inset:0;z-index:160;pointer-events:none;overflow:hidden}
-.reward-brick{position:absolute;width:22px;height:22px;display:grid;place-items:center;color:#438ed1;filter:drop-shadow(0 2px 3px #25374035);will-change:transform,opacity;animation:reward-brick-spawn 150ms ease-out both,reward-brick-flight 620ms cubic-bezier(.5,0,.85,.55) forwards}
-@keyframes reward-brick-spawn{from{opacity:0;transform:translate(var(--spawn-x),var(--spawn-y)) scale(.15)}to{opacity:1;transform:translate(0,0) scale(1)}}
-@keyframes reward-brick-flight{0%{opacity:1;transform:translate(0,0) scale(1)}85%{opacity:1}100%{opacity:0;transform:translate(var(--flight-x),var(--flight-y)) scale(.45)}}
-@media(prefers-reduced-motion:reduce){.reward-brick{animation-name:reward-brick-fade-in,reward-brick-fade-out}@keyframes reward-brick-fade-in{from{opacity:0}to{opacity:1}}@keyframes reward-brick-fade-out{from{opacity:1}to{opacity:0}}}
+.brick-reward-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  pointer-events: none;
+  overflow: hidden;
+}
+.reward-brick {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  color: var(--lagoon, #08776e);
+  animation: reward-brick-spawn 180ms cubic-bezier(.2,.8,.3,1) var(--spawn-delay) both;
+}
+.reward-brick-flight {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 3px #25374035);
+  animation: reward-brick-flight 620ms cubic-bezier(.45,0,.72,1) var(--flight-delay) both;
+}
+@keyframes reward-brick-spawn {
+  0% { opacity: 0; transform: translate(var(--spawn-x),var(--spawn-y)) scale(.15); }
+  70% { opacity: 1; transform: translate(0,0) scale(1.12); }
+  100% { opacity: 1; transform: translate(0,0) scale(1); }
+}
+@keyframes reward-brick-flight {
+  0% { opacity: 1; transform: translate(0,0) rotate(0) scale(1); }
+  48% { opacity: 1; transform: translate(var(--mid-x),var(--mid-y)) rotate(var(--tilt)) scale(1.06); }
+  82% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--flight-x),var(--flight-y)) rotate(0) scale(.4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brick-reward-burst { display: none; }
+}

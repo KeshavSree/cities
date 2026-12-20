@@ -14,3 +14,42 @@
 .resident-search{z-index:40}
 @media(max-width:760px){.tower-drawer{top:69px;width:min(340px,calc(100vw - 32px));z-index:50}.drawer-handle{top:32px}.tower-drawer .inspector{display:flex}.tower-drawer .profile{padding-top:12px}.tower-drawer .inspector-heading{padding-top:17px}}
 @media(prefers-reduced-motion:reduce){.tower-drawer{transition:none}}
+
+/* Keep the handle above the scrolling content and its shadow. */
+.tower-drawer > .drawer-handle { z-index: 3; color: var(--lagoon,#08776e); }
+.tower-drawer > .drawer-handle:focus-visible { outline: 2px solid var(--lagoon,#08776e); outline-offset: -3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .tower-drawer { transition: transform 360ms var(--glide,cubic-bezier(.2,.8,.2,1)); }
+}
+@media (max-width:760px) {
+  .app .tower-drawer.is-open > .drawer-handle {
+    display: flex;
+    top: -22px;
+    left: 50%;
+    width: 80px;
+    height: 44px;
+    transform: translateX(-50%);
+    border: 1px solid var(--line,#dae6e5);
+    border-bottom: 0;
+    border-radius: 12px 12px 0 0;
+    background: var(--paper,#fcfefd);
+    cursor: ns-resize;
+    touch-action: none;
+  }
+  .app .tower-drawer > .drawer-handle::after {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 32px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--lagoon,#08776e);
+  }
+  .app .tower-drawer .inspector { padding-top: 18px; }
+  .app .tower-drawer .profile-title-row { min-width: 0; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .tower-drawer, .tower-drawer { transition: none; }
+}

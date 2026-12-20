@@ -1,3 +1,22 @@
-.tower-upgrade-label{padding:10px 16px;border:1px solid #f0cc80;border-radius:30px;background:#fff5ddeb;color:#785522;font-size:15px;font-weight:750;white-space:nowrap;box-shadow:0 4px 20px #d7aa5433;pointer-events:none;animation:tower-upgrade-rise 2.4s ease-out both}
-@keyframes tower-upgrade-rise{0%{opacity:0;transform:translateY(12px) scale(.85)}12%,65%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-20px) scale(1)}}
-@media(prefers-reduced-motion:reduce){.tower-upgrade-label{animation:none}}
+.tower-upgrade-label {
+  padding: 9px 15px;
+  border: 1px solid #f0cc80;
+  border-radius: 30px;
+  background: #fff5ddf2;
+  color: #785522;
+  font-size: 15px;
+  font-weight: 750;
+  white-space: nowrap;
+  box-shadow: 0 4px 20px #d7aa5444, inset 0 1px 0 #fff;
+  pointer-events: none;
+  animation: tower-upgrade-rise 2.4s ease-out both;
+}
+@keyframes tower-upgrade-rise {
+  0% { opacity: 0; transform: translateY(10px) scale(.94); }
+  14% { opacity: 1; transform: translateY(0) scale(1.03); }
+  24%, 70% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-14px) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tower-upgrade-label { animation: none; }
+}
